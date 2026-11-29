@@ -104,9 +104,13 @@ void HookshotPuppet_Draw(Actor* thisx, PlayState* play) {
         return;
     }
 
+    // Must be checked before the swap below, while GET_PLAYER still returns the local player.
+    const bool hidden = PlayerPuppetController::OthersHiddenNow(play);
+
     Actor* localPlayer = play->actorCtx.actorLists[ACTORCAT_PLAYER].head;
     play->actorCtx.actorLists[ACTORCAT_PLAYER].head = owner;
-    ArmsHook_Draw(thisx, play);
+    if (!hidden)
+        ArmsHook_Draw(thisx, play);
     if (hook->timer > 0) {
         CollisionCheck_SetAT(play, &play->colChkCtx, &hook->collider.base);
     }
@@ -881,12 +885,8 @@ void PlayerPuppetController::OnPropertiesApplied(u64 changed) {
         }
     }
 
-    if (changed & (1ull << PPROP_NICKNAME)) {
-        NameTagOptions options{};
-        options.tag = "name";
-        options.textColor = m_paused ? Color_RGBA8{ 0, 128, 255, 255 } : Color_RGBA8{ 255, 255, 255, 255 };
-        NameTag_RemoveAllByActorTag(m_actor, "name");
-        NameTag_RegisterForActorWithOptions(m_actor, m_nickName.c_str(), options);
+    if ((changed & (1ull << PPROP_NICKNAME)) && CVarGetInteger("gZeldaOnline.HideNameTags", 0) == 0) {
+        RegisterNameTag();
     }
 
     if (changed & (1ull << PPROP_PAUSED)) {
@@ -1095,6 +1095,28 @@ void PlayerPuppetController::PuppetInit(Actor* actor, PlayState* play) {
 }
 
 
+void PlayerPuppetController::RegisterNameTag() {
+    NameTagOptions options{};
+    options.tag = "name";
+    options.textColor = m_paused ? Color_RGBA8{ 0, 128, 255, 255 } : Color_RGBA8{ 255, 255, 255, 255 };
+    NameTag_RemoveAllByActorTag(m_actor, "name");
+    NameTag_RegisterForActorWithOptions(m_actor, m_nickName.c_str(), options);
+}
+
+bool PlayerPuppetController::OthersHiddenNow(PlayState* play) {
+    // A cutscene always counts as a cutscene, even when it shows text, so the dialogue option
+    // cannot make players flicker between text boxes during a cutscene.
+    if (play->csCtx.state != CS_STATE_IDLE)
+        return CVarGetInteger("gZeldaOnline.HideOthersInCutscenes", 0) != 0;
+
+    if (CVarGetInteger("gZeldaOnline.HideOthersInDialogue", 0) == 0)
+        return false;
+
+    Player* localPlayer = GET_PLAYER(play);
+    return (localPlayer != nullptr && (localPlayer->stateFlags1 & PLAYER_STATE1_TALKING)) ||
+           (ZeldaOnlineClient::Instance != nullptr && ZeldaOnlineClient::Instance->StoryDialogueFollowing());
+}
+
 void PlayerPuppetController::PuppetUpdate(Actor* actor, PlayState* play) {
     Player* player = (Player*)actor;
     auto* self = static_cast<PlayerPuppetController*>(actor->zoController);
@@ -1102,12 +1124,24 @@ void PlayerPuppetController::PuppetUpdate(Actor* actor, PlayState* play) {
         return;
     }
 
+    // Name tags can only be added or removed, so add/remove ours when the setting changes.
+    const bool hideNameTag = CVarGetInteger("gZeldaOnline.HideNameTags", 0) != 0;
+    if (hideNameTag != self->m_nameTagHidden) {
+        self->m_nameTagHidden = hideNameTag;
+        if (hideNameTag)
+            NameTag_RemoveAllByActorTag(actor, "name");
+        else
+            self->RegisterNameTag();
+    }
+
     auto sceneNum = gPlayState->sceneNum;
 
     if (IS_CUTSCENE_LAYER) {
         player->actor.draw = nullptr;
     } else {
-        player->actor.draw = PuppetDraw;
+        // Visual only: everything below (position, animation, collision) still runs while hidden.
+        const bool hidden = OthersHiddenNow(play);
+        player->actor.draw = hidden ? nullptr : PuppetDraw;
 
         actor->shape.shadowAlpha = 255;
 
@@ -1206,8 +1240,10 @@ void PlayerPuppetController::PuppetUpdate(Actor* actor, PlayState* play) {
                 flameScale = player->unk_860 / 20.0f;
                 player->unk_85C = flameScale;
             }
-            func_8002836C(play, &player->meleeWeaponInfo[0].tip, &D_808547A4, &D_808547B0, &D_808547BC, &D_808547C0,
-                          (s16)(flameScale * 200.0f), 0, 8);
+            if (!hidden) {
+                func_8002836C(play, &player->meleeWeaponInfo[0].tip, &D_808547A4, &D_808547B0, &D_808547BC,
+                              &D_808547C0, (s16)(flameScale * 200.0f), 0, 8);
+            }
         }
 
         Collider_ResetCylinderAC(play, &player->cylinder.base);

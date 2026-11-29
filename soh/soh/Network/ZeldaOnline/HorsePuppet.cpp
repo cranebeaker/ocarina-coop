@@ -138,7 +138,7 @@ void HorsePuppet_Update(Actor* actor, PlayState* play) {
         horse->cyl1.base.atFlags &= ~AT_ON;
     }
 
-    if (IS_CUTSCENE_LAYER)
+    if (IS_CUTSCENE_LAYER || ZeldaOnline::PlayerPuppetController::OthersHiddenNow(play))
         horse->actor.draw = NULL;
     else
         horse->actor.draw = EnHorse_Draw;

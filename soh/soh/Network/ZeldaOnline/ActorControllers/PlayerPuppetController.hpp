@@ -99,6 +99,9 @@ class PlayerPuppetController : public AbstractActorController {
     static void PuppetDraw(Actor* actor, PlayState* play);
     static void PuppetDestroy(Actor* actor, PlayState* play);
 
+    // True when the local player's visibility settings say other players should not be drawn this frame.
+    static bool OthersHiddenNow(PlayState* play);
+
     f32 m_ocarinaModulator = 0.0f;
     s8 m_ocarinaBend = 0;
     u8 m_ocarinaNote = 0xFF;
@@ -170,6 +173,7 @@ class PlayerPuppetController : public AbstractActorController {
 
     void DrawFishingRod(PlayState* play);
     void DrawFishingLureAndLine(PlayState* play);
+    void RegisterNameTag();
 
 
 
@@ -230,6 +234,7 @@ class PlayerPuppetController : public AbstractActorController {
     } m_chat;
 
     std::string m_nickName = "Player";
+    bool m_nameTagHidden = false;
     bool m_paused = false;
     ColliderQuad m_swordQuad{};
     bool m_swordQuadInit = false;

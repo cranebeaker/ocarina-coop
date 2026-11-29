@@ -257,6 +257,10 @@ class ZeldaOnlineClient : public ZNetworking {
         ZNetworking::Disable();
     }
 
+    bool StoryDialogueFollowing() const {
+        return m_storyDlgFollowing;
+    }
+
     std::string BuildPartySettingsJSON(const PartySettings& settings);
     bool ParsePartySettingsJSON(const std::string& partySettings, PartySettings& out);
 
